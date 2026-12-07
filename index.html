@@ -42,10 +42,7 @@
   .split-view{display:none;flex:1;flex-direction:column;min-height:0}
   .app.split .messages{display:none}
   .app.split .split-view{display:flex}
-  
-  /* 这里去掉了旋转代码，现在上半屏正常显示了 */
   .split-top{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:#fff;border-bottom:1px solid var(--line)}
-  
   .split-bottom{flex:1;min-height:0;display:flex;flex-direction:column;background:#fbf7f4}
   .split-name{font-size:11px;color:var(--muted);letter-spacing:.5px;margin-bottom:8px;flex:0 0 auto}
   .split-text{font-size:22px;line-height:1.65;text-align:center;color:#2a2320;white-space:pre-wrap;word-break:break-word;font-weight:500}
@@ -84,6 +81,12 @@
   .name-input:focus{border-color:#d9c9c1;box-shadow:0 0 0 3px rgba(247,223,228,.45)}
   .toast{position:fixed;left:50%;bottom:88px;transform:translateX(-50%) translateY(8px);background:rgba(27,27,27,.86);color:#fff;font-size:12px;padding:8px 14px;border-radius:999px;opacity:0;pointer-events:none;transition:.2s;z-index:30;white-space:nowrap}
   .toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+  .delay-row{display:flex;gap:10px;align-items:center}
+  .delay-col{flex:1;display:flex;flex-direction:column;gap:4px}
+  .delay-label{font-size:11px;color:var(--muted)}
+  .toggle-group{display:flex;flex-direction:column;gap:8px;background:#fff;padding:10px;border-radius:12px;border:1px solid var(--line)}
+  .toggle-item{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--ink);cursor:pointer}
+  .toggle-item input{width:16px;height:16px;margin:0;flex:0 0 auto;cursor:pointer}
   @media (max-width:380px){.bubble{max-width:82%;font-size:13px}.split-text{font-size:20px}.split-user-bubble{font-size:18px}}
 </style>
 </head>
@@ -142,20 +145,55 @@
 
     <div class="divider"></div>
 
-    <div class="tip">回复延迟：发送后等待多久，对方才回复</div>
-    <select class="select-input" id="delaySelect">
-      <option value="30000">30 秒</option>
-      <option value="60000">1 分钟</option>
-      <option value="120000">2 分钟</option>
-      <option value="180000">3 分钟</option>
-      <option value="300000">5 分钟</option>
-      <option value="600000">10 分钟</option>
-      <option value="random">随机（30 秒 – 10 分钟）</option>
-    </select>
+    <div class="tip">回复延迟范围（每次在这两个时间之间随机）</div>
+    <div class="delay-row">
+      <div class="delay-col">
+        <div class="delay-label">最短等待</div>
+        <select class="select-input" id="delayMinSelect">
+          <option value="3000">3 秒</option>
+          <option value="5000">5 秒</option>
+          <option value="10000">10 秒</option>
+          <option value="15000">15 秒</option>
+          <option value="30000">30 秒</option>
+          <option value="45000">45 秒</option>
+          <option value="60000">1 分钟</option>
+          <option value="120000">2 分钟</option>
+          <option value="300000">5 分钟</option>
+          <option value="600000">10 分钟</option>
+        </select>
+      </div>
+      <div class="delay-col">
+        <div class="delay-label">最长等待</div>
+        <select class="select-input" id="delayMaxSelect">
+          <option value="3000">3 秒</option>
+          <option value="5000">5 秒</option>
+          <option value="10000">10 秒</option>
+          <option value="15000">15 秒</option>
+          <option value="30000">30 秒</option>
+          <option value="45000">45 秒</option>
+          <option value="60000">1 分钟</option>
+          <option value="120000">2 分钟</option>
+          <option value="300000">5 分钟</option>
+          <option value="600000">10 分钟</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="tip" style="margin-top:6px;">拟真聊天玩法</div>
+    <div class="toggle-group">
+      <label class="toggle-item">
+        <input type="checkbox" id="toggleCombine">
+        <span>单次回复拼接字卡（随机 1~3 张）</span>
+      </label>
+      <label class="toggle-item">
+        <input type="checkbox" id="toggleMulti">
+        <span>连续回复多条消息（随机 1~5 条）</span>
+      </label>
+    </div>
 
     <div class="divider"></div>
 
-    <div class="tip">每行一条字卡。回复时从下面这些句子里随机抽一条。支持导入 .txt 或 .json。</div>
+    <div class="tip">每行一条字卡。回复时从下面这些句子里随机抽。支持导入 .txt 或 .json。</div>
     <textarea class="cards-input" id="cardsInput" placeholder="例如：&#10;我在。&#10;嗯，今天也辛苦了。&#10;慢慢说，我听着。"></textarea>
     <div class="row">
       <button class="btn" id="importFileBtn">导入字卡文件</button>
@@ -164,7 +202,7 @@
     </div>
 
     <div class="divider"></div>
-    <div class="tip">备份会把「称呼 + 延迟设置 + 字卡 + 聊天记录」打包成一个 JSON 文件。</div>
+    <div class="tip">备份会把「称呼 + 各项设置 + 字卡 + 聊天记录」打包成一个 JSON 文件。</div>
     <div class="row">
       <button class="btn" id="exportBackupBtn">导出备份</button>
       <button class="btn" id="importBackupBtn">导入备份</button>
@@ -196,12 +234,13 @@ window.onload = function() {
   let cards = [];
   let messages = [];
   let names = { user: '我', bot: 'mj哥' };
-  let settings = { delayMode: 'random' };
+  let settings = { delayMin: 3000, delayMax: 10000, enableCombine: true, enableMulti: true };
   let pending = null;
 
   let splitMode = false;
   let replyTimer = null;
   let typingTimer = null;
+  let replySessionId = 0;
 
   const app = document.getElementById('app');
   const messagesEl = document.getElementById('messages');
@@ -218,7 +257,10 @@ window.onload = function() {
   const cardsInput = document.getElementById('cardsInput');
   const fileInput = document.getElementById('fileInput');
   const backupFileInput = document.getElementById('backupFileInput');
-  const delaySelect = document.getElementById('delaySelect');
+  const delayMinSelect = document.getElementById('delayMinSelect');
+  const delayMaxSelect = document.getElementById('delayMaxSelect');
+  const toggleCombine = document.getElementById('toggleCombine');
+  const toggleMulti = document.getElementById('toggleMulti');
   const toastEl = document.getElementById('toast');
 
   function initData() {
@@ -233,7 +275,15 @@ window.onload = function() {
       if(n) names = JSON.parse(n);
 
       let s = localStorage.getItem(SETTINGS_KEY);
-      if(s) settings = JSON.parse(s);
+      if(s) {
+        let parsed = JSON.parse(s);
+        settings = {
+          delayMin: parsed.delayMin !== undefined ? parsed.delayMin : 3000,
+          delayMax: parsed.delayMax !== undefined ? parsed.delayMax : 10000,
+          enableCombine: parsed.enableCombine !== undefined ? parsed.enableCombine : true,
+          enableMulti: parsed.enableMulti !== undefined ? parsed.enableMulti : true
+        };
+      }
 
       let p = localStorage.getItem(PENDING_KEY);
       if(p) pending = JSON.parse(p);
@@ -363,23 +413,12 @@ window.onload = function() {
     render();
   }
 
-  function pickCard() {
-    if(cards.length === 0) return null;
-    let lastBotText = '';
-    for(let i=messages.length-1; i>=0; i--) {
-      if(messages[i].role === 'bot') { lastBotText = messages[i].text; break; }
-    }
-    if(cards.length === 1) return cards[0];
-    const pool = cards.filter(function(c) { return c !== lastBotText; });
-    const list = pool.length ? pool : cards;
-    return list[Math.floor(Math.random() * list.length)];
-  }
-
   function getDelay() {
-    const mode = settings.delayMode;
-    if(mode === 'random') return 30000 + Math.random() * 570000;
-    const n = parseInt(mode, 10);
-    return (n >= 30000 && n <= 600000) ? n : 30000;
+    let min = settings.delayMin || 3000;
+    let max = settings.delayMax || 10000;
+    if(min > max) { let temp = min; min = max; max = temp; }
+    if(min === max) return min;
+    return min + Math.floor(Math.random() * (max - min + 1));
   }
 
   function schedulePending() {
@@ -393,29 +432,76 @@ window.onload = function() {
     }
   }
 
-  function deliverPendingReply() {
+  async function deliverPendingReply() {
+    const currentSession = ++replySessionId;
     if(!pending) return;
     pending = null;
     saveData();
     if(replyTimer) clearTimeout(replyTimer);
     updateCounts();
+    render(); // 清除“正在输入”的动画
 
     if(cards.length === 0) {
       addMessage('bot', '字卡库还是空的。点右上角“字卡库”，把你想让' + names.bot + '说的话放进去吧。');
       return;
     }
 
-    const reply = pickCard();
-    messages.push({ role: 'bot', text: reply, time: nowTime() });
-    saveData();
-    render();
+    // 1. 决定回复几条
+    let replyCount = settings.enableMulti ? (Math.floor(Math.random() * 5) + 1) : 1;
+    let replies = [];
+    let usedCards = [];
 
-    if(splitMode) {
-      typewriteSplit(reply);
-    } else {
-      const bubbles = messagesEl.querySelectorAll('.msg.bot .bubble');
-      const last = bubbles[bubbles.length-1];
-      if(last) typewriteElement(last, reply);
+    // 生成内容
+    for(let i=0; i<replyCount; i++) {
+      let combineCount = settings.enableCombine ? (Math.floor(Math.random() * 3) + 1) : 1;
+      let pickedCards = [];
+      
+      for(let j=0; j<combineCount; j++) {
+        let available = cards.filter(function(c) { return usedCards.indexOf(c) === -1; });
+        if(available.length === 0) available = cards;
+        
+        let lastText = '';
+        for(let k=messages.length-1; k>=0; k--) {
+          if(messages[k].role === 'bot') { lastText = messages[k].text; break; }
+        }
+        
+        let pool = available.filter(function(c) { return c !== lastText && pickedCards.indexOf(c) === -1; });
+        if(pool.length === 0) pool = available.filter(function(c) { return pickedCards.indexOf(c) === -1; });
+        if(pool.length === 0) pool = cards;
+        
+        let pick = pool[Math.floor(Math.random() * pool.length)];
+        pickedCards.push(pick);
+        usedCards.push(pick);
+      }
+      // 直接拼接，如果你希望换行拼接可以改成 pickedCards.join('\n')
+      replies.push(pickedCards.join('')); 
+    }
+
+    // 2. 依次发送
+    for(let i=0; i<replies.length; i++) {
+      if(currentSession !== replySessionId) return; // 如果中途用户又发了消息，直接终止，不再连发
+      
+      let text = replies[i];
+      messages.push({ role: 'bot', text: text, time: nowTime() });
+      saveData();
+      render();
+      
+      if(splitMode) {
+        typewriteSplit(text);
+      } else {
+        const bubbles = messagesEl.querySelectorAll('.msg.bot .bubble');
+        const last = bubbles[bubbles.length-1];
+        if(last) typewriteElement(last, text);
+      }
+      
+      // 计算当前这条打完的时间 + 1~2秒的停顿间隔
+      let typingTime = Math.min(5000, Math.max(1200, text.length * 80));
+      let gap = 1000 + Math.random() * 1000;
+      
+      // 如果不是最后一条，就等着打个字机+停顿
+      if(i < replies.length - 1) {
+        await new Promise(function(r){ setTimeout(r, typingTime + gap); });
+      }
     }
   }
 
@@ -457,6 +543,10 @@ window.onload = function() {
   function send() {
     const text = inputEl.value.trim();
     if(!text) return;
+    
+    // 打断正在进行的连发
+    replySessionId++;
+    
     if(typingTimer) { clearInterval(typingTimer); typingTimer = null; }
 
     addMessage('user', text);
@@ -506,7 +596,10 @@ window.onload = function() {
 
   function openModal() {
     cardsInput.value = cards.join('\n');
-    delaySelect.value = settings.delayMode;
+    delayMinSelect.value = settings.delayMin;
+    delayMaxSelect.value = settings.delayMax;
+    toggleCombine.checked = settings.enableCombine;
+    toggleMulti.checked = settings.enableMulti;
     updateCounts();
     applyNames();
     modalMask.classList.add('open');
@@ -558,10 +651,28 @@ window.onload = function() {
     applyNames();
   });
 
-  delaySelect.addEventListener('change', function(e) {
-    settings.delayMode = e.target.value;
+  delayMinSelect.addEventListener('change', function(e) {
+    settings.delayMin = parseInt(e.target.value);
     saveData();
-    toast('回复延迟已更新');
+    toast('最短等待已更新');
+  });
+
+  delayMaxSelect.addEventListener('change', function(e) {
+    settings.delayMax = parseInt(e.target.value);
+    saveData();
+    toast('最长等待已更新');
+  });
+
+  toggleCombine.addEventListener('change', function(e) {
+    settings.enableCombine = e.target.checked;
+    saveData();
+    toast('拼接字卡已' + (e.target.checked ? '开启' : '关闭'));
+  });
+
+  toggleMulti.addEventListener('change', function(e) {
+    settings.enableMulti = e.target.checked;
+    saveData();
+    toast('连发消息已' + (e.target.checked ? '开启' : '关闭'));
   });
 
   document.getElementById('importFileBtn').addEventListener('click', function() { fileInput.click(); });
@@ -629,13 +740,21 @@ window.onload = function() {
           names.user = data.names.user || names.user;
           names.bot = data.names.bot || names.bot;
         }
-        if(data.settings) settings.delayMode = data.settings.delayMode || 'random';
+        if(data.settings) {
+          settings.delayMin = data.settings.delayMin !== undefined ? data.settings.delayMin : 3000;
+          settings.delayMax = data.settings.delayMax !== undefined ? data.settings.delayMax : 10000;
+          settings.enableCombine = data.settings.enableCombine !== undefined ? data.settings.enableCombine : true;
+          settings.enableMulti = data.settings.enableMulti !== undefined ? data.settings.enableMulti : true;
+        }
         if(data.cards) cards = data.cards;
         if(data.messages) messages = data.messages;
         
         saveData();
         applyNames();
-        delaySelect.value = settings.delayMode;
+        delayMinSelect.value = settings.delayMin;
+        delayMaxSelect.value = settings.delayMax;
+        toggleCombine.checked = settings.enableCombine;
+        toggleMulti.checked = settings.enableMulti;
         cardsInput.value = cards.join('\n');
         render();
         toast('备份已导入');
@@ -651,7 +770,10 @@ window.onload = function() {
   initData();
   updateCounts();
   applyNames();
-  delaySelect.value = settings.delayMode;
+  delayMinSelect.value = settings.delayMin;
+  delayMaxSelect.value = settings.delayMax;
+  toggleCombine.checked = settings.enableCombine;
+  toggleMulti.checked = settings.enableMulti;
   render();
   if(pending) schedulePending();
 };
