@@ -42,7 +42,10 @@
   .split-view{display:none;flex:1;flex-direction:column;min-height:0}
   .app.split .messages{display:none}
   .app.split .split-view{display:flex}
-  .split-top{flex:1;min-height:0;overflow:auto;transform:rotate(180deg);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:#fff;border-bottom:1px solid var(--line)}
+  
+  /* 这里去掉了旋转代码，现在上半屏正常显示了 */
+  .split-top{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;background:#fff;border-bottom:1px solid var(--line)}
+  
   .split-bottom{flex:1;min-height:0;display:flex;flex-direction:column;background:#fbf7f4}
   .split-name{font-size:11px;color:var(--muted);letter-spacing:.5px;margin-bottom:8px;flex:0 0 auto}
   .split-text{font-size:22px;line-height:1.65;text-align:center;color:#2a2320;white-space:pre-wrap;word-break:break-word;font-weight:500}
@@ -182,7 +185,6 @@
 
 <script>
 window.onload = function() {
-  // --- 变量定义区 ---
   const CARDS_KEY = 'mj-cards-v1';
   const CHAT_KEY = 'mj-chat-v1';
   const NAME_KEY = 'mj-names-v1';
@@ -201,7 +203,6 @@ window.onload = function() {
   let replyTimer = null;
   let typingTimer = null;
 
-  // --- 获取 DOM 元素 ---
   const app = document.getElementById('app');
   const messagesEl = document.getElementById('messages');
   const inputEl = document.getElementById('input');
@@ -220,7 +221,6 @@ window.onload = function() {
   const delaySelect = document.getElementById('delaySelect');
   const toastEl = document.getElementById('toast');
 
-  // --- 初始化数据 ---
   function initData() {
     try {
       let c = localStorage.getItem(CARDS_KEY);
@@ -262,7 +262,6 @@ window.onload = function() {
     toast._t = setTimeout(function(){ toastEl.classList.remove('show'); }, 1600);
   }
 
-  // --- 渲染界面 ---
   function applyNames() {
     document.getElementById('headerBotName').textContent = names.bot;
     document.getElementById('modalBotName').textContent = names.bot;
@@ -364,7 +363,6 @@ window.onload = function() {
     render();
   }
 
-  // --- 回复逻辑 ---
   function pickCard() {
     if(cards.length === 0) return null;
     let lastBotText = '';
@@ -456,7 +454,6 @@ window.onload = function() {
     }, speed);
   }
 
-  // --- 用户交互 ---
   function send() {
     const text = inputEl.value.trim();
     if(!text) return;
@@ -507,7 +504,6 @@ window.onload = function() {
   composerWrap.addEventListener('click', function(e) { e.stopPropagation(); });
   inputEl.addEventListener('click', function(e) { e.stopPropagation(); });
 
-  // --- 弹窗设置 ---
   function openModal() {
     cardsInput.value = cards.join('\n');
     delaySelect.value = settings.delayMode;
@@ -652,7 +648,6 @@ window.onload = function() {
     reader.readAsText(file, 'UTF-8');
   });
 
-  // --- 启动执行 ---
   initData();
   updateCounts();
   applyNames();
