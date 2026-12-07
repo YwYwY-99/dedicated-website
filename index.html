@@ -64,8 +64,7 @@
   .tip{font-size:11px;color:#9a8f88;line-height:1.6}
   .cards-input{width:100%;min-height:130px;max-height:32dvh;resize:vertical;border:1px solid var(--line);border-radius:14px;background:#fff;padding:12px;font-size:14px;line-height:1.65;color:#2a2320;outline:none;font-family:inherit}
   .cards-input:focus{border-color:#d9c9c1;box-shadow:0 0 0 3px rgba(247,223,228,.45)}
-  .select-input{width:100%;height:36px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 10px;font-size:13px;color:var(--ink);outline:none;font-family:inherit;appearance:none;background-image:linear-gradient(45deg,transparent 50%,#9a8f88 50%),linear-gradient(135deg,#9a8f88 50%,transparent 50%);background-position:calc(100% - 16px) 15px,calc(100% - 11px) 15px;background-size:5px 5px,5px 5px;background-repeat:no-repeat}
-  .select-input:focus{border-color:#d9c9c1;box-shadow:0 0 0 3px rgba(247,223,228,.45)}
+  .select-input{width:100%;height:36px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 10px;font-size:13px;color:var(--ink);outline:none;font-family:inherit}
   .row{display:flex;gap:8px;flex-wrap:wrap}
   .btn{border:1px solid var(--line);background:#fff;border-radius:999px;padding:9px 14px;font-size:12px;color:#5d524c;cursor:pointer}
   .btn:active{transform:scale(.97)}
@@ -183,12 +182,26 @@
 
 <script>
 window.onload = function() {
+  // --- 变量定义区 ---
   const CARDS_KEY = 'mj-cards-v1';
   const CHAT_KEY = 'mj-chat-v1';
   const NAME_KEY = 'mj-names-v1';
   const SETTINGS_KEY = 'mj-settings-v1';
   const PENDING_KEY = 'mj-pending-v1';
 
+  const EXAMPLE_CARDS = ['我在。','嗯，今天也辛苦了。','慢慢说，我听着。','这样啊……那我会记得的。','别急，先深呼吸。','你今天有想我吗？','好，我把这句收进字卡里。','可以，再靠近一点说。'];
+
+  let cards = [];
+  let messages = [];
+  let names = { user: '我', bot: 'mj哥' };
+  let settings = { delayMode: 'random' };
+  let pending = null;
+
+  let splitMode = false;
+  let replyTimer = null;
+  let typingTimer = null;
+
+  // --- 获取 DOM 元素 ---
   const app = document.getElementById('app');
   const messagesEl = document.getElementById('messages');
   const inputEl = document.getElementById('input');
@@ -207,87 +220,50 @@ window.onload = function() {
   const delaySelect = document.getElementById('delaySelect');
   const toastEl = document.getElementById('toast');
 
-  let cards = loadCards();
-  let messages = loadChat();
-  let names = loadNames();
-  let settings = loadSettings();
-  let pending = loadPending();
-  let splitMode = false;
-  let replyTimer = null;
-  let typingTimer = null;
+  // --- 初始化数据 ---
+  function initData() {
+    try {
+      let c = localStorage.getItem(CARDS_KEY);
+      if(c) cards = JSON.parse(c); else cards = [...EXAMPLE_CARDS];
+      
+      let m = localStorage.getItem(CHAT_KEY);
+      if(m) messages = JSON.parse(m); else messages = [{role:'bot', text:'欢迎回来。今天想写什么？', time:nowTime()}];
 
-  const EXAMPLE_CARDS = ['我在。','嗯，今天也辛苦了。','慢慢说，我听着。','这样啊……那我会记得的。','别急，先深呼吸。','你今天有想我吗？','好，我把这句收进字卡里。','可以，再靠近一点说。'];
+      let n = localStorage.getItem(NAME_KEY);
+      if(n) names = JSON.parse(n);
 
-  function toast(text){
-    toastEl.textContent = text;
-    toastEl.classList.add('show');
-    clearTimeout(toast._t);
-    toast._t = setTimeout(()=>toastEl.classList.remove('show'), 1600);
+      let s = localStorage.getItem(SETTINGS_KEY);
+      if(s) settings = JSON.parse(s);
+
+      let p = localStorage.getItem(PENDING_KEY);
+      if(p) pending = JSON.parse(p);
+    } catch(e) {
+      console.log('初始化数据出错', e);
+    }
   }
-  function nowTime(){return new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})}
-  function rand(min,max){return min + Math.random()*(max-min)}
 
-  function loadCards(){
-    try{
-      const raw = localStorage.getItem(CARDS_KEY);
-      if(raw){const arr = JSON.parse(raw);if(Array.isArray(arr)) return arr.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim())}
-    }catch(e){}
-    return [...EXAMPLE_CARDS];
-  }
-  function saveCardsToStorage(){localStorage.setItem(CARDS_KEY, JSON.stringify(cards));updateCounts()}
-
-  function loadChat(){
-    try{
-      const raw = localStorage.getItem(CHAT_KEY);
-      if(raw){const arr = JSON.parse(raw);if(Array.isArray(arr)) return arr}
-    }catch(e){}
-    return [{role:'bot', text:'欢迎回来。今天想写什么？', time:nowTime()}];
-  }
-  function saveChat(){localStorage.setItem(CHAT_KEY, JSON.stringify(messages))}
-
-  function loadNames(){
-    try{
-      const raw = localStorage.getItem(NAME_KEY);
-      if(raw){
-        const obj = JSON.parse(raw);
-        return {
-          user:(obj && typeof obj.user==='string' && obj.user.trim()) ? obj.user.trim() : '我',
-          bot:(obj && typeof obj.bot==='string' && obj.bot.trim()) ? obj.bot.trim() : 'mj哥'
-        };
-      }
-    }catch(e){}
-    return {user:'我', bot:'mj哥'};
-  }
-  function saveNames(){localStorage.setItem(NAME_KEY, JSON.stringify(names));applyNames()}
-
-  function loadSettings(){
-    try{
-      const raw = localStorage.getItem(SETTINGS_KEY);
-      if(raw){
-        const s = JSON.parse(raw);
-        if(s && typeof s.delayMode === 'string') return {delayMode:s.delayMode};
-      }
-    }catch(e){}
-    return {delayMode:'random'};
-  }
-  function saveSettings(){localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings))}
-
-  function loadPending(){
-    try{
-      const raw = localStorage.getItem(PENDING_KEY);
-      if(raw){
-        const p = JSON.parse(raw);
-        if(p && typeof p.dueAt === 'number') return p;
-      }
-    }catch(e){}
-    return null;
-  }
-  function savePending(){
+  function saveData() {
+    localStorage.setItem(CARDS_KEY, JSON.stringify(cards));
+    localStorage.setItem(CHAT_KEY, JSON.stringify(messages));
+    localStorage.setItem(NAME_KEY, JSON.stringify(names));
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
     if(pending) localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
     else localStorage.removeItem(PENDING_KEY);
   }
 
-  function applyNames(){
+  function nowTime() {
+    return new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'});
+  }
+
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add('show');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(function(){ toastEl.classList.remove('show'); }, 1600);
+  }
+
+  // --- 渲染界面 ---
+  function applyNames() {
     document.getElementById('headerBotName').textContent = names.bot;
     document.getElementById('modalBotName').textContent = names.bot;
     document.getElementById('splitBotName').textContent = names.bot;
@@ -297,172 +273,182 @@ window.onload = function() {
     updateSplit();
   }
 
-  function updateCounts(){
-    cardCountText.textContent = `字卡库 · ${cards.length} 条`;
-    modalCount.textContent = `${cards.length} 条`;
+  function updateCounts() {
+    cardCountText.textContent = '字卡库 · ' + cards.length + ' 条';
+    modalCount.textContent = cards.length + ' 条';
   }
 
-  function render(){
+  function render() {
     messagesEl.innerHTML = '';
-    messages.forEach(m=>{
+    messages.forEach(function(m) {
       const row = document.createElement('div');
-      row.className = 'msg ' + (m.role==='user'?'user':'bot');
-      if(m.role==='bot'){
+      row.className = 'msg ' + (m.role === 'user' ? 'user' : 'bot');
+      
+      if(m.role === 'bot') {
         const av = document.createElement('div');
         av.className = 'mini-avatar';
         av.textContent = 'M';
         row.appendChild(av);
       }
+      
       const wrap = document.createElement('div');
       const bubble = document.createElement('div');
       bubble.className = 'bubble';
       bubble.textContent = m.text;
+      
       const meta = document.createElement('div');
       meta.className = 'meta';
       meta.textContent = m.time;
+      
       wrap.appendChild(bubble);
       wrap.appendChild(meta);
       row.appendChild(wrap);
       messagesEl.appendChild(row);
     });
-    if(pending){
+
+    if(pending) {
       const row = document.createElement('div');
       row.className = 'msg bot';
       const av = document.createElement('div');
       av.className = 'mini-avatar';
       av.textContent = 'M';
       row.appendChild(av);
+      
       const bubble = document.createElement('div');
       bubble.className = 'bubble typing';
       bubble.innerHTML = '<span></span><span></span><span></span>';
       row.appendChild(bubble);
       messagesEl.appendChild(row);
     }
+
     messagesEl.scrollTop = messagesEl.scrollHeight;
     updateSplit();
   }
 
-  function updateSplit(){
+  function updateSplit() {
     if(typingTimer) return;
-    if(pending){
+    
+    if(pending) {
       splitBotText.textContent = '···';
-      splitBotText.classList.remove('empty');
-      splitBotText.classList.add('pending');
-    }else{
+      splitBotText.className = 'split-text pending';
+    } else {
       let lastBot = '';
-      for(let i=messages.length-1;i>=0;i--){
-        if(messages[i].role==='bot'){lastBot=messages[i].text;break}
+      for(let i=messages.length-1; i>=0; i--) {
+        if(messages[i].role === 'bot') { lastBot = messages[i].text; break; }
       }
-      splitBotText.classList.remove('pending');
-      if(lastBot){
+      if(lastBot) {
         splitBotText.textContent = lastBot;
-        splitBotText.classList.remove('empty');
-      }else{
+        splitBotText.className = 'split-text';
+      } else {
         splitBotText.textContent = '我在。';
-        splitBotText.classList.add('empty');
+        splitBotText.className = 'split-text empty';
       }
     }
 
     let lastUser = '';
-    for(let i=messages.length-1;i>=0;i--){
-      if(messages[i].role==='user'){lastUser=messages[i].text;break}
+    for(let i=messages.length-1; i>=0; i--) {
+      if(messages[i].role === 'user') { lastUser = messages[i].text; break; }
     }
-    if(lastUser){
+    if(lastUser) {
       splitUserText.textContent = lastUser;
-      splitUserText.classList.remove('empty');
-    }else{
+      splitUserText.className = 'split-user-bubble';
+    } else {
       splitUserText.textContent = '说点什么吧';
-      splitUserText.classList.add('empty');
+      splitUserText.className = 'split-user-bubble empty';
     }
   }
 
-  function addMessage(role, text){
-    messages.push({role, text, time:nowTime()});
-    saveChat();
+  function addMessage(role, text) {
+    messages.push({ role: role, text: text, time: nowTime() });
+    saveData();
     render();
   }
 
-  function pickCard(){
-    if(cards.length===0) return null;
+  // --- 回复逻辑 ---
+  function pickCard() {
+    if(cards.length === 0) return null;
     let lastBotText = '';
-    for(let i=messages.length-1;i>=0;i--){
-      if(messages[i].role==='bot'){lastBotText=messages[i].text;break}
+    for(let i=messages.length-1; i>=0; i--) {
+      if(messages[i].role === 'bot') { lastBotText = messages[i].text; break; }
     }
-    if(cards.length===1) return cards[0];
-    const pool = cards.filter(c=>c!==lastBotText);
-    const list = pool.length?pool:cards;
-    return list[Math.floor(Math.random()*list.length)];
+    if(cards.length === 1) return cards[0];
+    const pool = cards.filter(function(c) { return c !== lastBotText; });
+    const list = pool.length ? pool : cards;
+    return list[Math.floor(Math.random() * list.length)];
   }
 
-  function getDelay(){
+  function getDelay() {
     const mode = settings.delayMode;
-    if(mode === 'random') return rand(30000, 600000);
+    if(mode === 'random') return 30000 + Math.random() * 570000;
     const n = parseInt(mode, 10);
     return (n >= 30000 && n <= 600000) ? n : 30000;
   }
 
-  function schedulePending(){
-    if(replyTimer){clearTimeout(replyTimer);replyTimer=null}
+  function schedulePending() {
+    if(replyTimer) clearTimeout(replyTimer);
     if(!pending) return;
     const remaining = pending.dueAt - Date.now();
-    if(remaining <= 0){deliverPendingReply();return}
-    replyTimer = setTimeout(deliverPendingReply, remaining);
+    if(remaining <= 0) {
+      deliverPendingReply();
+    } else {
+      replyTimer = setTimeout(deliverPendingReply, remaining);
+    }
   }
 
-  function deliverPendingReply(){
+  function deliverPendingReply() {
     if(!pending) return;
     pending = null;
-    savePending();
-    if(replyTimer){clearTimeout(replyTimer);replyTimer=null}
+    saveData();
+    if(replyTimer) clearTimeout(replyTimer);
     updateCounts();
 
-    if(cards.length === 0){
+    if(cards.length === 0) {
       addMessage('bot', '字卡库还是空的。点右上角“字卡库”，把你想让' + names.bot + '说的话放进去吧。');
       return;
     }
 
     const reply = pickCard();
-    messages.push({role:'bot', text:reply, time:nowTime()});
-    saveChat();
+    messages.push({ role: 'bot', text: reply, time: nowTime() });
+    saveData();
     render();
 
-    if(splitMode){
+    if(splitMode) {
       typewriteSplit(reply);
-    }else{
+    } else {
       const bubbles = messagesEl.querySelectorAll('.msg.bot .bubble');
       const last = bubbles[bubbles.length-1];
       if(last) typewriteElement(last, reply);
     }
   }
 
-  function getTypeSpeed(text){
+  function getTypeSpeed(text) {
     const len = Math.max(1, text.length);
     const total = Math.min(5000, Math.max(1200, len * 80));
     return Math.max(30, total / len);
   }
 
-  function typewriteSplit(text){
-    if(typingTimer){clearInterval(typingTimer);typingTimer=null}
-    splitBotText.classList.remove('empty','pending');
+  function typewriteSplit(text) {
+    if(typingTimer) clearInterval(typingTimer);
+    splitBotText.className = 'split-text';
     splitBotText.textContent = '';
     let i = 0;
     const speed = getTypeSpeed(text);
-    typingTimer = setInterval(()=>{
+    typingTimer = setInterval(function() {
       splitBotText.textContent = text.slice(0, i+1);
       i++;
-      if(i >= text.length){
+      if(i >= text.length) {
         clearInterval(typingTimer);
         typingTimer = null;
       }
     }, speed);
   }
 
-  function typewriteElement(el, text){
+  function typewriteElement(el, text) {
     el.textContent = '';
     let i = 0;
     const speed = getTypeSpeed(text);
-    const timer = setInterval(()=>{
-      if(!el.isConnected){clearInterval(timer);return}
+    const timer = setInterval(function() {
+      if(!el.isConnected) { clearInterval(timer); return; }
       el.textContent = text.slice(0, i+1);
       i++;
       messagesEl.scrollTop = messagesEl.scrollHeight;
@@ -470,205 +456,204 @@ window.onload = function() {
     }, speed);
   }
 
-  function send(){
+  // --- 用户交互 ---
+  function send() {
     const text = inputEl.value.trim();
     if(!text) return;
-    if(typingTimer){clearInterval(typingTimer);typingTimer=null}
+    if(typingTimer) { clearInterval(typingTimer); typingTimer = null; }
 
     addMessage('user', text);
     inputEl.value = '';
     inputEl.focus();
 
-    if(!pending){
-      pending = {dueAt: Date.now() + getDelay()};
-      savePending();
+    if(!pending) {
+      pending = { dueAt: Date.now() + getDelay() };
+      saveData();
       schedulePending();
     }
     render();
     if(splitMode) updateSplit();
   }
 
-  sendBtn.addEventListener('click', e=>{e.stopPropagation();send()});
-  inputEl.addEventListener('keydown', e=>{
-    if(e.key==='Enter'){e.preventDefault();send()}
+  sendBtn.addEventListener('click', function(e) {
+    e.stopPropagation();
+    send();
   });
 
-  function setMode(split){
+  inputEl.addEventListener('keydown', function(e) {
+    if(e.key === 'Enter') {
+      e.preventDefault();
+      send();
+    }
+  });
+
+  function setMode(split) {
     splitMode = split;
-    app.classList.toggle('split', split);
-    if(split){
+    if(split) {
+      app.classList.add('split');
       splitBottom.appendChild(composerWrap);
       updateSplit();
       toast('对话模式 · 点屏幕返回');
-    }else{
+    } else {
+      app.classList.remove('split');
       app.appendChild(composerWrap);
       render();
       toast('聊天模式');
     }
   }
 
-  messagesEl.addEventListener('click', ()=>{if(!splitMode) setMode(true)});
-  splitView.addEventListener('click', ()=>{if(splitMode) setMode(false)});
-  composerWrap.addEventListener('click', e=>e.stopPropagation());
-  inputEl.addEventListener('click', e=>e.stopPropagation());
+  messagesEl.addEventListener('click', function() { if(!splitMode) setMode(true); });
+  splitView.addEventListener('click', function() { if(splitMode) setMode(false); });
+  composerWrap.addEventListener('click', function(e) { e.stopPropagation(); });
+  inputEl.addEventListener('click', function(e) { e.stopPropagation(); });
 
-  function openModal(){
+  // --- 弹窗设置 ---
+  function openModal() {
     cardsInput.value = cards.join('\n');
     delaySelect.value = settings.delayMode;
     updateCounts();
     applyNames();
     modalMask.classList.add('open');
-    setTimeout(()=>cardsInput.focus(), 100);
+    setTimeout(function(){ cardsInput.focus(); }, 100);
   }
-  function closeModal(){modalMask.classList.remove('open')}
 
-  function parseCardsText(text){
+  function closeModal() {
+    modalMask.classList.remove('open');
+  }
+
+  function parseCardsText(text) {
     const trimmed = text.trim();
     if(!trimmed) return [];
-    if(trimmed.startsWith('[')){
-      try{
+    if(trimmed.startsWith('[')) {
+      try {
         const arr = JSON.parse(trimmed);
-        if(Array.isArray(arr)) return [...new Set(arr.filter(x=>typeof x==='string').map(x=>x.trim()).filter(Boolean))];
-      }catch(e){}
+        if(Array.isArray(arr)) {
+          return [...new Set(arr.filter(function(x){ return typeof x === 'string'; }).map(function(x){ return x.trim(); }).filter(Boolean))];
+        }
+      } catch(e) {}
     }
-    return [...new Set(text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean))];
+    return [...new Set(text.split(/\r?\n/).map(function(x){ return x.trim(); }).filter(Boolean))];
   }
 
-  function saveCardsFromInput(){
+  function saveCardsFromInput() {
     const parsed = parseCardsText(cardsInput.value);
-    if(parsed.length===0){toast('至少写一条字卡吧');return}
+    if(parsed.length === 0) { toast('至少写一条字卡吧'); return; }
     cards = parsed;
-    saveCardsToStorage();
-    toast(`已保存 ${cards.length} 条字卡`);
+    saveData();
+    updateCounts();
+    toast('已保存 ' + cards.length + ' 条字卡');
     closeModal();
   }
 
   document.getElementById('openCardsBtn').addEventListener('click', openModal);
   document.getElementById('closeModalBtn').addEventListener('click', closeModal);
-  modalMask.addEventListener('click', e=>{if(e.target===modalMask) closeModal()});
+  modalMask.addEventListener('click', function(e) { if(e.target === modalMask) closeModal(); });
   document.getElementById('saveCardsBtn').addEventListener('click', saveCardsFromInput);
 
-  document.getElementById('userNameInput').addEventListener('input', e=>{
+  document.getElementById('userNameInput').addEventListener('input', function(e) {
     names.user = e.target.value.trim() || '我';
-    saveNames();
-  });
-  document.getElementById('botNameInput').addEventListener('input', e=>{
-    names.bot = e.target.value.trim() || 'mj哥';
-    saveNames();
+    saveData();
+    applyNames();
   });
 
-  delaySelect.addEventListener('change', e=>{
+  document.getElementById('botNameInput').addEventListener('input', function(e) {
+    names.bot = e.target.value.trim() || 'mj哥';
+    saveData();
+    applyNames();
+  });
+
+  delaySelect.addEventListener('change', function(e) {
     settings.delayMode = e.target.value;
-    saveSettings();
+    saveData();
     toast('回复延迟已更新');
   });
 
-  document.getElementById('importFileBtn').addEventListener('click', ()=>fileInput.click());
-  fileInput.addEventListener('change', ()=>{
-    const file = fileInput.files && fileInput.files[0];
+  document.getElementById('importFileBtn').addEventListener('click', function() { fileInput.click(); });
+  fileInput.addEventListener('change', function() {
+    const file = fileInput.files[0];
     if(!file) return;
     const reader = new FileReader();
-    reader.onload = ()=>{
-      try{
-        const parsed = parseCardsText(String(reader.result||''));
-        if(parsed.length===0){toast('文件里没有读到字卡');return}
+    reader.onload = function() {
+      const parsed = parseCardsText(reader.result);
+      if(parsed.length > 0) {
         cardsInput.value = parsed.join('\n');
-        toast(`已读入 ${parsed.length} 条，点保存生效`);
-      }catch(e){toast('文件读取失败')}
-      finally{fileInput.value=''}
+        toast('已读入 ' + parsed.length + ' 条，点保存生效');
+      }
+      fileInput.value = '';
     };
-    reader.readAsText(file,'UTF-8');
+    reader.readAsText(file, 'UTF-8');
   });
 
-  document.getElementById('exampleBtn').addEventListener('click', ()=>{
+  document.getElementById('exampleBtn').addEventListener('click', function() {
     cardsInput.value = EXAMPLE_CARDS.join('\n');
     toast('已填入示例，点保存生效');
   });
 
-  document.getElementById('clearCardsBtn').addEventListener('click', ()=>{
+  document.getElementById('clearCardsBtn').addEventListener('click', function() {
     if(!confirm('确定清空字卡库吗？')) return;
     cards = [];
-    saveCardsToStorage();
+    saveData();
     cardsInput.value = '';
+    updateCounts();
     toast('字卡库已清空');
   });
 
-  document.getElementById('clearChatBtn').addEventListener('click', ()=>{
+  document.getElementById('clearChatBtn').addEventListener('click', function() {
     if(!confirm('确定清空聊天记录吗？')) return;
     pending = null;
-    savePending();
-    if(replyTimer){clearTimeout(replyTimer);replyTimer=null}
-    if(typingTimer){clearInterval(typingTimer);typingTimer=null}
-    messages = [{role:'bot', text:'欢迎回来。今天想写什么？', time:nowTime()}];
-    saveChat();
+    saveData();
+    if(replyTimer) clearTimeout(replyTimer);
+    if(typingTimer) clearInterval(typingTimer);
+    messages = [{ role: 'bot', text: '欢迎回来。今天想写什么？', time: nowTime() }];
     render();
     toast('聊天记录已清空');
   });
 
-  document.getElementById('exportBackupBtn').addEventListener('click', ()=>{
-    const backup = {
-      app:'mj-chat-cards', version:3, exportedAt:new Date().toISOString(),
-      names, settings, cards, messages
-    };
-    const blob = new Blob([JSON.stringify(backup, null, 2)], {type:'application/json'});
+  document.getElementById('exportBackupBtn').addEventListener('click', function() {
+    const backup = { app: 'mj-chat-cards', names: names, settings: settings, cards: cards, messages: messages };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
-    const stamp = new Date().toISOString().slice(0,10);
     a.href = url;
-    a.download = `${names.bot}备份-${stamp}.json`;
+    a.download = names.bot + '备份.json';
     a.click();
-    setTimeout(()=>URL.revokeObjectURL(url), 1000);
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 1000);
     toast('备份已导出');
   });
 
-  document.getElementById('importBackupBtn').addEventListener('click', ()=>backupFileInput.click());
-
-  backupFileInput.addEventListener('change', ()=>{
-    const file = backupFileInput.files && backupFileInput.files[0];
+  document.getElementById('importBackupBtn').addEventListener('click', function() { backupFileInput.click(); });
+  backupFileInput.addEventListener('change', function() {
+    const file = backupFileInput.files[0];
     if(!file) return;
     const reader = new FileReader();
-    reader.onload = ()=>{
-      try{
-        const data = JSON.parse(String(reader.result||'{}'));
-        if(!data || data.app !== 'mj-chat-cards'){
-          if(!confirm('这个文件看起来不是本网站的备份，仍要尝试导入吗？')) return;
+    reader.onload = function() {
+      try {
+        const data = JSON.parse(reader.result);
+        if(data.names) {
+          names.user = data.names.user || names.user;
+          names.bot = data.names.bot || names.bot;
         }
-        if(data.names && typeof data.names==='object'){
-          names = {
-            user:(typeof data.names.user==='string' && data.names.user.trim()) ? data.names.user.trim() : names.user,
-            bot:(typeof data.names.bot==='string' && data.names.bot.trim()) ? data.names.bot.trim() : names.bot
-          };
-          saveNames();
-        }
-        if(data.settings && typeof data.settings==='object' && typeof data.settings.delayMode==='string'){
-          settings = {delayMode:data.settings.delayMode};
-          saveSettings();
-          delaySelect.value = settings.delayMode;
-        }
-        if(Array.isArray(data.cards)){
-          cards = data.cards.filter(x=>typeof x==='string'&&x.trim()).map(x=>x.trim());
-          saveCardsToStorage();
-        }
-        if(Array.isArray(data.messages)){
-          messages = data.messages
-            .filter(m=>m && typeof m.text==='string' && (m.role==='bot'||m.role==='user'))
-            .map(m=>({role:m.role, text:m.text, time:m.time || nowTime()}));
-          saveChat();
-          render();
-        }
-        cardsInput.value = cards.join('\n');
+        if(data.settings) settings.delayMode = data.settings.delayMode || 'random';
+        if(data.cards) cards = data.cards;
+        if(data.messages) messages = data.messages;
+        
+        saveData();
         applyNames();
+        delaySelect.value = settings.delayMode;
+        cardsInput.value = cards.join('\n');
+        render();
         toast('备份已导入');
         closeModal();
-      }catch(e){
+      } catch(e) {
         toast('备份文件解析失败');
-      }finally{
-        backupFileInput.value = '';
       }
+      backupFileInput.value = '';
     };
-    reader.readAsText(file,'UTF-8');
+    reader.readAsText(file, 'UTF-8');
   });
 
+  // --- 启动执行 ---
+  initData();
   updateCounts();
   applyNames();
   delaySelect.value = settings.delayMode;
