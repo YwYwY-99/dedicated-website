@@ -59,14 +59,40 @@
   .quote-bar-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:10px}
   .close-quote{border:0;background:transparent;color:var(--muted);font-size:16px;cursor:pointer;padding:0 4px}
   
-  .composer{display:flex;align-items:center;gap:10px;min-height:36px}
+  .composer{display:flex;align-items:center;gap:10px;min-height:36px;position:relative}
   
-  /* 聊天模式下：输入框平时变小 */
-  .input{flex:1;height:36px;border:1px solid var(--line);background:#fff;border-radius:18px;padding:0 14px;font-size:16px;color:var(--ink);outline:none;min-width:0;transition:all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1)}
+  /* 输入框基础样式 */
+  .input{flex:1;height:36px;border:1px solid var(--line);background:#fff;border-radius:18px;padding:0 14px;font-size:16px;color:var(--ink);outline:none;min-width:0;transition:width 0.2s, border-radius 0.2s, background 0.2s}
   
-  .app:not(.split) .composer.collapsed .input{flex:0 0 36px;width:36px;padding:0;border-radius:50%;background:var(--input-bg);border-color:transparent;cursor:pointer;color:transparent}
+  /* 聊天模式下：输入框平时变小，且居中对齐 */
+  .app:not(.split) .composer.collapsed { justify-content: flex-end; }
+  .app:not(.split) .composer.collapsed .input {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    top: 0;
+    width: 36px; height: 36px; padding: 0;
+    border-radius: 50%;
+    background: var(--input-bg);
+    border-color: transparent;
+    cursor: pointer;
+    color: transparent;
+    flex: none;
+  }
   .app:not(.split) .composer.collapsed .input::placeholder{color:transparent}
-  .app:not(.split) .composer.collapsed .input:focus{flex:1;width:auto;padding:0 14px;border-radius:18px;border-color:var(--line);background:#fff;color:var(--ink);cursor:text}
+  
+  /* 聊天模式下：点击输入框后展开 */
+  .app:not(.split) .composer.collapsed .input:focus {
+    position: static;
+    transform: none;
+    width: auto; flex: 1;
+    padding: 0 14px;
+    border-radius: 18px;
+    border-color: var(--line);
+    background: #fff;
+    color: var(--ink);
+    cursor: text;
+  }
   .app:not(.split) .composer.collapsed .input:focus::placeholder{color:var(--muted)}
   
   /* 分屏模式下，输入框永远保持长条 */
@@ -395,10 +421,10 @@ window.onload = function() {
       textNode.textContent = m.text;
       bubble.appendChild(textNode);
 
-      if(m.role === 'bot') {
+      // 只有正常模式才能长按引用
+      if(m.role === 'bot' && !splitMode) {
         let touchTimer;
         bubble.addEventListener('touchstart', function(e) {
-          // 阻止冒泡，防止触发模式切换
           e.stopPropagation();
           touchTimer = setTimeout(function() {
             quoteMsg = m;
@@ -407,7 +433,13 @@ window.onload = function() {
             if(window.navigator.vibrate) window.navigator.vibrate(50);
           }, 600);
         });
-        bubble.addEventListener('touchend', function(e) { clearTimeout(touchTimer); });
+        bubble.addEventListener('touchend', function(e) { 
+          clearTimeout(touchTimer); 
+          if (quoteMsg) {
+            e.stopPropagation();
+            e.preventDefault();
+          }
+        });
         bubble.addEventListener('touchmove', function(e) { clearTimeout(touchTimer); });
       }
       
@@ -614,7 +646,6 @@ window.onload = function() {
     quoteBar.classList.remove('open');
     
     if (!splitMode) {
-      // 聊天模式，发送后缩回小圆圈，但保持焦点
       composer.classList.add('collapsed');
       inputEl.focus();
     }
@@ -635,7 +666,6 @@ window.onload = function() {
     if(e.key === 'Enter') { e.preventDefault(); send(); }
   });
   
-  // 输入框展开逻辑
   inputEl.addEventListener('focus', function() {
     if (!splitMode) composer.classList.remove('collapsed');
   });
@@ -662,7 +692,7 @@ window.onload = function() {
     splitMode = split;
     if(split) {
       app.classList.add('split');
-      composer.classList.remove('collapsed'); // 分屏模式强制展开
+      composer.classList.remove('collapsed');
       splitBottom.appendChild(composerWrap);
       updateSplit();
       toast('对话模式');
@@ -670,25 +700,24 @@ window.onload = function() {
       app.classList.remove('split');
       app.appendChild(composerWrap);
       if (inputEl.value.trim() === '') {
-        composer.classList.add('collapsed'); // 回到聊天模式，如果为空则缩回
+        composer.classList.add('collapsed');
       }
       render();
       toast('聊天模式');
     }
   }
 
-  // 点击消息列表的空白处进入对话模式
   messagesEl.addEventListener('click', function(e) {
     if(splitMode) return;
-    // 如果点击的是气泡、引用块或输入框，不切换模式
     if (e.target.closest('.bubble') || e.target.closest('.composer-wrap')) return;
     setMode(true);
   });
   
-  // 点击分屏上半部分退出
-  document.getElementById('splitTop').addEventListener('click', function(e) {
-    e.stopPropagation();
-    if(splitMode) setMode(false);
+  // 点击分屏界面的任何地方都能返回，除了输入框区域
+  splitView.addEventListener('click', function(e) {
+    if (!splitMode) return;
+    if (e.target.closest('.composer-wrap')) return; // 点输入框不退出
+    setMode(false);
   });
   
   composerWrap.addEventListener('click', function(e) { e.stopPropagation(); });
