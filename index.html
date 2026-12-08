@@ -36,7 +36,7 @@
   .msg.user{justify-content:flex-end}
   
   /* 气泡 */
-  .bubble{max-width:75%;padding:8px 14px;font-size:15px;line-height:1.45;word-break:break-word;white-space:pre-wrap;position:relative;transition:transform 0.2s, box-shadow 0.2s}
+  .bubble{max-width:75%;padding:8px 14px;font-size:15px;line-height:1.45;word-break:break-word;white-space:pre-wrap;position:relative;transition:transform 0.1s}
   .msg.bot .bubble{background:var(--bot-bg);color:var(--bot-text);border-radius:18px;border-bottom-left-radius:4px;cursor:pointer}
   .msg.user .bubble{background:var(--user-bg);color:var(--user-text);border-radius:18px;border-bottom-right-radius:4px}
   
@@ -45,19 +45,17 @@
   .msg.user .quote-block{background:rgba(255,255,255,0.2);border-left-color:rgba(255,255,255,0.6)}
   .quote-block:active{opacity:1}
   
-  /* 高级黑白灰定位动画 */
-  @keyframes elegantFocus {
-    0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(0, 0, 0, 0.1); }
-    30% { transform: scale(1.02); box-shadow: 0 0 0 6px rgba(0, 0, 0, 0.03); }
-    100% { transform: scale(1); box-shadow: 0 0 0 12px rgba(0, 0, 0, 0); }
+  /* 黑白灰定位闪烁动画 */
+  @keyframes flashBot {
+    0% { background-color: #D1D1D6; transform: scale(1.03); }
+    100% { background-color: var(--bot-bg); transform: scale(1); }
   }
-  @keyframes elegantFocusDark {
-    0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.2); }
-    30% { transform: scale(1.02); box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.1); }
-    100% { transform: scale(1); box-shadow: 0 0 0 12px rgba(255, 255, 255, 0); }
+  @keyframes flashUser {
+    0% { background-color: #333333; transform: scale(1.03); }
+    100% { background-color: var(--user-bg); transform: scale(1); }
   }
-  .msg.bot.msg-focus .bubble { animation: elegantFocus 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .msg.user.msg-focus .bubble { animation: elegantFocusDark 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .msg.bot.msg-focus .bubble { animation: flashBot 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .msg.user.msg-focus .bubble { animation: flashUser 1.2s cubic-bezier(0.2, 0.8, 0.2, 1); }
 
   .meta{display:none}
   .mini-avatar{display:none}
@@ -470,11 +468,21 @@ window.onload = function() {
   function scrollToMsg(id) {
     const targetEl = document.getElementById('msg-' + id);
     if(targetEl) {
-      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      // 使用更稳定的 scrollTop 计算，避免 scrollIntoView 在某些环境失效
+      const topPos = targetEl.offsetTop - messagesEl.offsetTop - 20; 
+      messagesEl.scrollTo({
+        top: topPos,
+        behavior: 'smooth'
+      });
+      
+      // 强制重置动画
       targetEl.classList.remove('msg-focus');
-      void targetEl.offsetWidth;
+      void targetEl.offsetWidth; 
       targetEl.classList.add('msg-focus');
-      setTimeout(function() { targetEl.classList.remove('msg-focus'); }, 800);
+      
+      setTimeout(function() {
+        targetEl.classList.remove('msg-focus');
+      }, 1200);
     }
   }
 
@@ -598,14 +606,14 @@ window.onload = function() {
         scheduleProactive();
         return;
       }
-      taskQueue.push({ dueAt: Date.now(), isProactive: true, userText: null, quote: null });
+      taskQueue.push({ dueAt: Date.now(), isProactive: true, userMsg: null });
       processQueue();
       scheduleProactive();
     }, delay);
   }
 
-  function addTask(userText, qMsg) {
-    taskQueue.push({ dueAt: Date.now() + getDelay(), userText: userText, quote: qMsg });
+  function addTask(userMsg) {
+    taskQueue.push({ dueAt: Date.now() + getDelay(), userMsg: userMsg });
     if(!isProcessing) processQueue();
   }
 
@@ -631,7 +639,6 @@ window.onload = function() {
         continue;
       }
 
-      // 无论是主动还是被动，这里都会随机决定是否连发和拼接
       let replyCount = settings.enableMulti ? (Math.floor(Math.random() * 5) + 1) : 1;
       let replies = [];
       let usedCards = [];
@@ -664,13 +671,9 @@ window.onload = function() {
         let text = replies[i];
         let quoteObj = null;
         
-        // 如果是主动消息，不带引用逻辑，避免 null 报错
-        if(!task.isProactive) {
-          if(task.quote && task.quote.role === 'bot') {
-            quoteObj = { id: task.quote.id, role: 'user', text: task.userText };
-          } else if (Math.random() < 0.3) {
-            quoteObj = { id: task.quote ? task.quote.id : null, role: 'user', text: task.userText };
-          }
+        // 修复：只有非主动消息，且随机概率触发，才引用用户的**最新消息**
+        if(!task.isProactive && task.userMsg && Math.random() < 0.3) {
+          quoteObj = { id: task.userMsg.id, role: 'user', text: task.userMsg.text };
         }
 
         let msgObj = { id: genId(), role: 'bot', text: text, time: nowTime() };
@@ -679,7 +682,7 @@ window.onload = function() {
         messages.push(msgObj);
         saveData();
         
-        render(false); // 不强制滚动，保留阅读体验
+        render(false);
         
         if(splitMode) typewriteSplit(text);
         else {
@@ -765,10 +768,11 @@ window.onload = function() {
       inputEl.focus();
     }
     
-    render(true); // 自己发消息强制滚到底部
+    render(true); 
     if(splitMode) updateSplit();
 
-    addTask(text, msgObj.quote);
+    // 修复：把完整的用户消息对象传进去
+    addTask(msgObj);
   }
 
   sendBtn.addEventListener('click', function(e) { 
@@ -978,7 +982,6 @@ window.onload = function() {
           messages = data.messages;
           messages.forEach(function(msg) {
             if(!msg.id) msg.id = genId();
-            if(msg.quote && !msg.quote.id) msg.quote.id = null;
           });
         }
         
