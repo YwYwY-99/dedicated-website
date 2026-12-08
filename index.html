@@ -36,13 +36,29 @@
   .msg.user{justify-content:flex-end}
   
   /* 气泡 */
-  .bubble{max-width:75%;padding:8px 14px;font-size:15px;line-height:1.45;word-break:break-word;white-space:pre-wrap;position:relative}
+  .bubble{max-width:75%;padding:8px 14px;font-size:15px;line-height:1.45;word-break:break-word;white-space:pre-wrap;position:relative;transition:transform 0.2s, box-shadow 0.2s}
   .msg.bot .bubble{background:var(--bot-bg);color:var(--bot-text);border-radius:18px;border-bottom-left-radius:4px;cursor:pointer}
   .msg.user .bubble{background:var(--user-bg);color:var(--user-text);border-radius:18px;border-bottom-right-radius:4px}
   
-  .quote-block{background:rgba(0,0,0,0.1);padding:6px 8px;border-radius:8px;font-size:12px;margin-bottom:6px;border-left:3px solid var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4;color:inherit;opacity:0.8}
+  /* 引用块 */
+  .quote-block{background:rgba(0,0,0,0.1);padding:6px 8px;border-radius:8px;font-size:12px;margin-bottom:6px;border-left:3px solid var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.4;color:inherit;opacity:0.8;cursor:pointer}
   .msg.user .quote-block{background:rgba(255,255,255,0.2);border-left-color:rgba(255,255,255,0.6)}
+  .quote-block:active{opacity:1}
   
+  /* 高级黑白灰定位动画 */
+  @keyframes elegantFocus {
+    0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(0, 0, 0, 0.1); }
+    30% { transform: scale(1.02); box-shadow: 0 0 0 6px rgba(0, 0, 0, 0.03); }
+    100% { transform: scale(1); box-shadow: 0 0 0 12px rgba(0, 0, 0, 0); }
+  }
+  @keyframes elegantFocusDark {
+    0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.2); }
+    30% { transform: scale(1.02); box-shadow: 0 0 0 6px rgba(255, 255, 255, 0.1); }
+    100% { transform: scale(1); box-shadow: 0 0 0 12px rgba(255, 255, 255, 0); }
+  }
+  .msg.bot.msg-focus .bubble { animation: elegantFocus 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .msg.user.msg-focus .bubble { animation: elegantFocusDark 0.8s cubic-bezier(0.2, 0.8, 0.2, 1); }
+
   .meta{display:none}
   .mini-avatar{display:none}
   
@@ -261,6 +277,38 @@
           <input type="checkbox" id="toggleMulti">
           <span>连续回复多条消息（随机 1~5 条）</span>
         </label>
+        <label class="toggle-item">
+          <input type="checkbox" id="toggleProactive">
+          <span>开启主动发消息</span>
+        </label>
+      </div>
+
+      <div class="tip" style="margin-top:6px;">主动消息间隔范围（每次随机）</div>
+      <div class="delay-row">
+        <div class="delay-col">
+          <div class="delay-label">最短等待</div>
+          <select class="select-input" id="proactiveMinSelect">
+            <option value="30000">30 秒</option>
+            <option value="60000">1 分钟</option>
+            <option value="120000">2 分钟</option>
+            <option value="300000">5 分钟</option>
+            <option value="600000">10 分钟</option>
+            <option value="1800000">30 分钟</option>
+            <option value="3600000">1 小时</option>
+          </select>
+        </div>
+        <div class="delay-col">
+          <div class="delay-label">最长等待</div>
+          <select class="select-input" id="proactiveMaxSelect">
+            <option value="30000">30 秒</option>
+            <option value="60000">1 分钟</option>
+            <option value="120000">2 分钟</option>
+            <option value="300000">5 分钟</option>
+            <option value="600000">10 分钟</option>
+            <option value="1800000">30 分钟</option>
+            <option value="3600000">1 小时</option>
+          </select>
+        </div>
       </div>
 
       <div class="divider"></div>
@@ -305,11 +353,15 @@ window.onload = function() {
   let cards = [];
   let messages = [];
   let names = { user: '我', bot: 'mj哥' };
-  let settings = { delayMin: 3000, delayMax: 10000, enableCombine: true, enableMulti: true };
+  let settings = { 
+    delayMin: 3000, delayMax: 10000, enableCombine: true, enableMulti: true,
+    enableProactive: false, proactiveMin: 60000, proactiveMax: 300000 
+  };
   
   let quoteMsg = null; 
   let taskQueue = [];  
   let isProcessing = false; 
+  let proactiveTimer = null;
 
   let splitMode = false;
   let typingTimer = null;
@@ -337,7 +389,14 @@ window.onload = function() {
   const delayMaxSelect = document.getElementById('delayMaxSelect');
   const toggleCombine = document.getElementById('toggleCombine');
   const toggleMulti = document.getElementById('toggleMulti');
+  const toggleProactive = document.getElementById('toggleProactive');
+  const proactiveMinSelect = document.getElementById('proactiveMinSelect');
+  const proactiveMaxSelect = document.getElementById('proactiveMaxSelect');
   const toastEl = document.getElementById('toast');
+
+  function genId() {
+    return Date.now().toString(36) + Math.random().toString(36).substr(2, 5);
+  }
 
   function initData() {
     try {
@@ -345,7 +404,16 @@ window.onload = function() {
       if(c) cards = JSON.parse(c); else cards = [...EXAMPLE_CARDS];
       
       let m = localStorage.getItem(CHAT_KEY);
-      if(m) messages = JSON.parse(m); else messages = [{role:'bot', text:'欢迎回来。今天想写什么？', time:nowTime()}];
+      if(m) {
+        messages = JSON.parse(m);
+        let changed = false;
+        messages.forEach(function(msg) {
+          if(!msg.id) { msg.id = genId(); changed = true; }
+        });
+        if(changed) saveData();
+      } else {
+        messages = [{id: genId(), role:'bot', text:'欢迎回来。今天想写什么？', time:nowTime()}];
+      }
 
       let n = localStorage.getItem(NAME_KEY);
       if(n) names = JSON.parse(n);
@@ -357,7 +425,10 @@ window.onload = function() {
           delayMin: parsed.delayMin !== undefined ? parsed.delayMin : 3000,
           delayMax: parsed.delayMax !== undefined ? parsed.delayMax : 10000,
           enableCombine: parsed.enableCombine !== undefined ? parsed.enableCombine : true,
-          enableMulti: parsed.enableMulti !== undefined ? parsed.enableMulti : true
+          enableMulti: parsed.enableMulti !== undefined ? parsed.enableMulti : true,
+          enableProactive: parsed.enableProactive !== undefined ? parsed.enableProactive : false,
+          proactiveMin: parsed.proactiveMin !== undefined ? parsed.proactiveMin : 60000,
+          proactiveMax: parsed.proactiveMax !== undefined ? parsed.proactiveMax : 300000
         };
       }
     } catch(e) { console.log('初始化数据出错', e); }
@@ -396,6 +467,17 @@ window.onload = function() {
     modalCount.textContent = cards.length + ' 条';
   }
 
+  function scrollToMsg(id) {
+    const targetEl = document.getElementById('msg-' + id);
+    if(targetEl) {
+      targetEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      targetEl.classList.remove('msg-focus');
+      void targetEl.offsetWidth;
+      targetEl.classList.add('msg-focus');
+      setTimeout(function() { targetEl.classList.remove('msg-focus'); }, 800);
+    }
+  }
+
   function render(forceScrollToBottom) {
     const isNearBottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 60;
     messagesEl.innerHTML = '';
@@ -403,6 +485,7 @@ window.onload = function() {
     messages.forEach(function(m) {
       const row = document.createElement('div');
       row.className = 'msg ' + (m.role === 'user' ? 'user' : 'bot');
+      row.id = 'msg-' + m.id;
       
       const wrap = document.createElement('div');
       const bubble = document.createElement('div');
@@ -413,6 +496,13 @@ window.onload = function() {
         qBlock.className = 'quote-block';
         const qName = m.quote.role === 'user' ? names.user : names.bot;
         qBlock.textContent = qName + ': ' + m.quote.text;
+        
+        if(m.quote.id) {
+          qBlock.addEventListener('click', function(e) {
+            e.stopPropagation();
+            scrollToMsg(m.quote.id);
+          });
+        }
         bubble.appendChild(qBlock);
       }
       
@@ -421,7 +511,6 @@ window.onload = function() {
       textNode.textContent = m.text;
       bubble.appendChild(textNode);
 
-      // 只有正常模式才能长按引用
       if(m.role === 'bot' && !splitMode) {
         let touchTimer;
         bubble.addEventListener('touchstart', function(e) {
@@ -494,6 +583,27 @@ window.onload = function() {
     return min + Math.floor(Math.random() * (max - min + 1));
   }
 
+  function scheduleProactive() {
+    if(proactiveTimer) clearTimeout(proactiveTimer);
+    if(!settings.enableProactive) return;
+    
+    let min = settings.proactiveMin || 60000;
+    let max = settings.proactiveMax || 300000;
+    if(min > max) { let temp = min; min = max; max = temp; }
+    let delay = min === max ? min : min + Math.floor(Math.random() * (max - min + 1));
+    
+    proactiveTimer = setTimeout(function() {
+      if(!settings.enableProactive) return;
+      if(isProcessing || taskQueue.length > 0) {
+        scheduleProactive();
+        return;
+      }
+      taskQueue.push({ dueAt: Date.now(), isProactive: true, userText: null, quote: null });
+      processQueue();
+      scheduleProactive();
+    }, delay);
+  }
+
   function addTask(userText, qMsg) {
     taskQueue.push({ dueAt: Date.now() + getDelay(), userText: userText, quote: qMsg });
     if(!isProcessing) processQueue();
@@ -516,11 +626,12 @@ window.onload = function() {
       render(); 
       
       if(cards.length === 0) {
-        messages.push({role:'bot', text:'字卡库还是空的。', time:nowTime()});
+        messages.push({id: genId(), role:'bot', text:'字卡库还是空的。', time:nowTime()});
         saveData(); render();
         continue;
       }
 
+      // 无论是主动还是被动，这里都会随机决定是否连发和拼接
       let replyCount = settings.enableMulti ? (Math.floor(Math.random() * 5) + 1) : 1;
       let replies = [];
       let usedCards = [];
@@ -552,19 +663,23 @@ window.onload = function() {
       for(let i=0; i<replies.length; i++) {
         let text = replies[i];
         let quoteObj = null;
-        if(task.quote && task.quote.role === 'bot') {
-          quoteObj = { role: 'user', text: task.userText };
-        } else if (Math.random() < 0.3) {
-          quoteObj = { role: 'user', text: task.userText };
+        
+        // 如果是主动消息，不带引用逻辑，避免 null 报错
+        if(!task.isProactive) {
+          if(task.quote && task.quote.role === 'bot') {
+            quoteObj = { id: task.quote.id, role: 'user', text: task.userText };
+          } else if (Math.random() < 0.3) {
+            quoteObj = { id: task.quote ? task.quote.id : null, role: 'user', text: task.userText };
+          }
         }
 
-        let msgObj = { role: 'bot', text: text, time: nowTime() };
+        let msgObj = { id: genId(), role: 'bot', text: text, time: nowTime() };
         if(quoteObj) msgObj.quote = quoteObj;
 
         messages.push(msgObj);
         saveData();
         
-        render(true);
+        render(false); // 不强制滚动，保留阅读体验
         
         if(splitMode) typewriteSplit(text);
         else {
@@ -633,9 +748,9 @@ window.onload = function() {
     
     if(typingTimer) { clearInterval(typingTimer); typingTimer = null; }
 
-    let msgObj = { role: 'user', text: text, time: nowTime() };
+    let msgObj = { id: genId(), role: 'user', text: text, time: nowTime() };
     if(quoteMsg) {
-      msgObj.quote = { role: quoteMsg.role, text: quoteMsg.text };
+      msgObj.quote = { id: quoteMsg.id, role: quoteMsg.role, text: quoteMsg.text };
     }
     
     messages.push(msgObj);
@@ -650,7 +765,7 @@ window.onload = function() {
       inputEl.focus();
     }
     
-    render(true); 
+    render(true); // 自己发消息强制滚到底部
     if(splitMode) updateSplit();
 
     addTask(text, msgObj.quote);
@@ -713,10 +828,9 @@ window.onload = function() {
     setMode(true);
   });
   
-  // 点击分屏界面的任何地方都能返回，除了输入框区域
   splitView.addEventListener('click', function(e) {
     if (!splitMode) return;
-    if (e.target.closest('.composer-wrap')) return; // 点输入框不退出
+    if (e.target.closest('.composer-wrap')) return; 
     setMode(false);
   });
   
@@ -728,6 +842,10 @@ window.onload = function() {
     delayMaxSelect.value = settings.delayMax;
     toggleCombine.checked = settings.enableCombine;
     toggleMulti.checked = settings.enableMulti;
+    toggleProactive.checked = settings.enableProactive;
+    proactiveMinSelect.value = settings.proactiveMin;
+    proactiveMaxSelect.value = settings.proactiveMax;
+    
     updateCounts();
     applyNames();
     modalMask.classList.add('open');
@@ -779,6 +897,22 @@ window.onload = function() {
   delayMaxSelect.addEventListener('change', function(e) { settings.delayMax = parseInt(e.target.value); saveData(); });
   toggleCombine.addEventListener('change', function(e) { settings.enableCombine = e.target.checked; saveData(); });
   toggleMulti.addEventListener('change', function(e) { settings.enableMulti = e.target.checked; saveData(); });
+  
+  toggleProactive.addEventListener('change', function(e) { 
+    settings.enableProactive = e.target.checked; 
+    saveData(); 
+    scheduleProactive(); 
+  });
+  proactiveMinSelect.addEventListener('change', function(e) { 
+    settings.proactiveMin = parseInt(e.target.value); 
+    saveData(); 
+    if(settings.enableProactive) scheduleProactive();
+  });
+  proactiveMaxSelect.addEventListener('change', function(e) { 
+    settings.proactiveMax = parseInt(e.target.value); 
+    saveData(); 
+    if(settings.enableProactive) scheduleProactive();
+  });
 
   document.getElementById('importFileBtn').addEventListener('click', function() { fileInput.click(); });
   fileInput.addEventListener('change', function() {
@@ -807,7 +941,7 @@ window.onload = function() {
     if(!confirm('确定清空聊天记录吗？')) return;
     taskQueue = []; isProcessing = false;
     if(typingTimer) clearInterval(typingTimer);
-    messages = [{ role: 'bot', text: '欢迎回来。今天想写什么？', time: nowTime() }];
+    messages = [{ id: genId(), role: 'bot', text: '欢迎回来。今天想写什么？', time: nowTime() }];
     saveData(); render(); toast('已清空');
   });
 
@@ -835,17 +969,31 @@ window.onload = function() {
           settings.delayMax = data.settings.delayMax !== undefined ? data.settings.delayMax : 10000;
           settings.enableCombine = data.settings.enableCombine !== undefined ? data.settings.enableCombine : true;
           settings.enableMulti = data.settings.enableMulti !== undefined ? data.settings.enableMulti : true;
+          settings.enableProactive = data.settings.enableProactive !== undefined ? data.settings.enableProactive : false;
+          settings.proactiveMin = data.settings.proactiveMin !== undefined ? data.settings.proactiveMin : 60000;
+          settings.proactiveMax = data.settings.proactiveMax !== undefined ? data.settings.proactiveMax : 300000;
         }
         if(data.cards) cards = data.cards;
-        if(data.messages) messages = data.messages;
+        if(data.messages) {
+          messages = data.messages;
+          messages.forEach(function(msg) {
+            if(!msg.id) msg.id = genId();
+            if(msg.quote && !msg.quote.id) msg.quote.id = null;
+          });
+        }
         
         saveData(); applyNames();
         delayMinSelect.value = settings.delayMin;
         delayMaxSelect.value = settings.delayMax;
         toggleCombine.checked = settings.enableCombine;
         toggleMulti.checked = settings.enableMulti;
+        toggleProactive.checked = settings.enableProactive;
+        proactiveMinSelect.value = settings.proactiveMin;
+        proactiveMaxSelect.value = settings.proactiveMax;
+        
         cardsInput.value = cards.join('\n');
         render(); toast('备份已导入'); closeModal();
+        scheduleProactive(); 
       } catch(e) { toast('解析失败'); }
       backupFileInput.value = '';
     };
@@ -856,6 +1004,7 @@ window.onload = function() {
   updateCounts();
   applyNames();
   render();
+  scheduleProactive();
 };
 </script>
 </body>
